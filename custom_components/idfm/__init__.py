@@ -177,7 +177,7 @@ class IDFMDataUpdateCoordinator(DataUpdateCoordinator):
                 )
                 return {DATA_TRAFFIC: sorted_tr, DATA_INFO: inf}
         except Exception as exception:
-            raise UpdateFailed() from exception
+            raise UpdateFailed(f"{type(exception).__name__}: {exception}") from exception
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

@@ -33,6 +33,38 @@ PLATFORMS = [Platform.BINARY_SENSOR, Platform.CALENDAR, Platform.SENSOR]
 
 _LOGGER: logging.Logger = logging.getLogger(__package__)
 
+# Temporary workaround: since 2026-12-01, PRIM returns local times ("...+01:00")
+# instead of the UTC times ("...Z") expected by idfm-api, and sometimes an empty
+# time ("") for the arrival or the departure.
+# See https://github.com/droso-hass/idfm/issues/50
+from idfm_api.models import TrafficData
+
+_idfm_from_json = TrafficData.from_json
+
+
+def _idfm_from_json_local_time(data):
+    call = data.get("MonitoredVehicleJourney", {}).get("MonitoredCall", {})
+    for key in ("ExpectedArrivalTime", "ExpectedDepartureTime"):
+        if key not in call:
+            continue
+        value = call[key]
+        if not isinstance(value, str) or not value.strip():
+            del call[key]  # empty time: let idfm-api use the other one
+        elif not value.endswith("Z"):
+            call[key] = (
+                datetime.fromisoformat(value)
+                .astimezone(timezone.utc)
+                .strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+            )
+    try:
+        return _idfm_from_json(data)
+    except (KeyError, IndexError, ValueError) as err:
+        _LOGGER.warning("Skipping unreadable IDFM departure: %r", err)
+        return None
+
+
+TrafficData.from_json = staticmethod(_idfm_from_json_local_time)
+
 
 async def async_setup(hass: HomeAssistant, config: Config):
     """Set up this integration using YAML is not supported."""
